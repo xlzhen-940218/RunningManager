@@ -173,6 +173,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake pkg-config dpkg-dev debhelper fakeroot \
             git ca-certificates libsdl2-dev libgl1-mesa-dev libx11-dev
+          # Keep the release assets to one package per architecture.
+          export DEB_BUILD_OPTIONS=noautodbgsym
           dpkg-buildpackage -b -us -uc
           mkdir -p dist
           # dpkg-buildpackage writes the package next to the source tree.
@@ -183,12 +185,13 @@ jobs:
           set -euo pipefail
           docker run --rm --platform linux/arm64 \
             -v "$PWD:/src" -w /src \
+            -e DEB_BUILD_OPTIONS=noautodbgsym \
             debian:trixie bash -c "
               set -euo pipefail
               apt-get update
               apt-get install -y --no-install-recommends \
                 build-essential cmake pkg-config dpkg-dev debhelper fakeroot \
-                ca-certificates libsdl2-dev libgl1-mesa-dev libx11-dev
+                git ca-certificates libsdl2-dev libgl1-mesa-dev libx11-dev
               dpkg-buildpackage -b -us -uc
               mkdir -p /src/dist
               cp /runningmanager_*.deb /src/dist/
@@ -196,9 +199,11 @@ jobs:
       - name: Verify the package
         run: |
           set -euo pipefail
-          deb="$(ls dist/*.deb)"
-          dpkg-deb -f "$deb" Package Version Architecture Depends
-          dpkg-deb --contents "$deb"
+          ls -l dist
+          for deb in dist/*.deb; do
+            dpkg-deb -f "$deb" Package Version Architecture Depends
+            dpkg-deb --contents "$deb"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: package-linux-${{ matrix.arch }}
