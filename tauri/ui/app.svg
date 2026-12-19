@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="app" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#08c8f5"/>
+      <stop offset=".48" stop-color="#1767f4"/>
+      <stop offset="1" stop-color="#4c20d4"/>
+    </linearGradient>
+    <linearGradient id="frame" x1="0" y1="0" x2=".15" y2="1">
+      <stop offset="0" stop-color="#f8fbff"/>
+      <stop offset=".72" stop-color="#dce8ff"/>
+      <stop offset="1" stop-color="#9ebcff"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#102b61"/>
+      <stop offset="1" stop-color="#061b45"/>
+    </linearGradient>
+    <linearGradient id="gear" x1="0" y1="0" x2=".2" y2="1">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="1" stop-color="#b9d0ff"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#00b9ff"/>
+      <stop offset=".55" stop-color="#62f7ff"/>
+      <stop offset="1" stop-color="#20aaff"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="22"/>
+      <feOffset dy="24"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".32"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="12" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="screenClip"><rect x="202" y="337" width="620" height="340" rx="40"/></clipPath>
+  </defs>
+
+  <!-- Rounded app tile -->
+  <rect x="78" y="78" width="868" height="868" rx="174" fill="url(#app)"/>
+  <path d="M110 710 Q270 570 470 690 T930 680 V850 Q930 914 860 914 H165 Q110 914 110 850Z"
+        fill="#102fbb" opacity=".24"/>
+  <path d="M130 150 Q280 95 430 130 T890 140" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="10" stroke-linecap="round"/>
+
+  <!-- Main monitor window -->
+  <g filter="url(#shadow)">
+    <rect x="170" y="222" width="684" height="486" rx="76" fill="url(#frame)" stroke="#fff" stroke-width="7"/>
+    <path d="M190 300 Q190 244 246 244 H778 Q834 244 834 300 V326 H190Z" fill="#fff" opacity=".24"/>
+    <circle cx="258" cy="282" r="29" fill="#ff3d51"/>
+    <circle cx="340" cy="282" r="29" fill="#ffbd18"/>
+    <circle cx="422" cy="282" r="29" fill="#29d85c"/>
+    <rect x="202" y="337" width="620" height="340" rx="40" fill="url(#screen)"/>
+  </g>
+
+  <!-- Performance graph grid -->
+  <g clip-path="url(#screenClip)" stroke="#2c5797" stroke-width="4" opacity=".42">
+    <path d="M202 407H822 M202 477H822 M202 547H822 M202 617H822"/>
+    <path d="M310 337V677 M420 337V677 M530 337V677 M640 337V677"/>
+  </g>
+
+  <!-- Performance waveform -->
+  <path d="M202 558 H278 L310 558 L340 478 L378 601 L407 558 L432 575 L459 625
+           L510 400 L558 563 L586 600 L620 550 L650 550"
+        fill="none" stroke="#12caff" stroke-width="20" stroke-linecap="round"
+        stroke-linejoin="round" opacity=".35" filter="url(#glow)"/>
+  <path d="M202 558 H278 L310 558 L340 478 L378 601 L407 558 L432 575 L459 625
+           L510 400 L558 563 L586 600 L620 550 L650 550"
+        fill="none" stroke="url(#cyan)" stroke-width="13" stroke-linecap="round"
+        stroke-linejoin="round" filter="url(#glow)"/>
+
+  <!-- Process rows -->
+  <g>
+    <rect x="667" y="382" width="48" height="48" rx="12" fill="#6ca8ff"/>
+    <rect x="732" y="386" width="164" height="40" rx="20" fill="#638bd0"/>
+    <rect x="667" y="451" width="48" height="48" rx="12" fill="#6ca8ff"/>
+    <rect x="732" y="455" width="132" height="40" rx="20" fill="#638bd0"/>
+    <rect x="667" y="520" width="48" height="48" rx="12" fill="#6ca8ff"/>
+    <rect x="732" y="524" width="164" height="40" rx="20" fill="#638bd0"/>
+    <rect x="667" y="589" width="48" height="48" rx="12" fill="#6ca8ff"/>
+  </g>
+
+  <!-- Settings gear overlapping lower-right -->
+  <g filter="url(#shadow)">
+    <path d="M778 580
+      L808 580 L828 613 L861 625 L894 605 L919 630 L901 666
+      L911 699 L946 717 L946 752 L909 769 L898 801 L916 836
+      L891 861 L855 843 L823 855 L806 891 L771 891 L754 855
+      L722 843 L686 861 L661 836 L679 801 L668 769 L632 752
+      L632 717 L668 699 L679 666 L661 630 L686 605 L722 625
+      L754 613 Z"
+      fill="url(#gear)" stroke="#fff" stroke-width="9" stroke-linejoin="round"/>
+    <circle cx="789" cy="736" r="83" fill="#1754c7" stroke="#8fc4ff" stroke-width="12"/>
+    <circle cx="789" cy="736" r="57" fill="#09275c"/>
+  </g>
+</svg>

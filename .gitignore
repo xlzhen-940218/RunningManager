@@ -36,3 +36,7 @@
 # ImGui runtime settings
 imgui.ini
 /dist
+/tauri/node_modules
+/tauri/src-tauri/target/debug
+/.qoder-input-images
+/.qoder-input-files

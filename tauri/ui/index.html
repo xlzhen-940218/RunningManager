@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en" data-theme="blue">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RunningManager</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <!-- Single top layer: brand, theme switch and window controls in one bar. -->
+      <header class="titlebar" id="titlebar" data-tauri-drag-region>
+        <img class="brand-icon" src="app.svg" alt="" data-tauri-drag-region />
+        <div class="brand" data-tauri-drag-region>
+          <span class="brand-name">RunningManager</span>
+        </div>
+
+        <div class="titlebar-fill" data-tauri-drag-region></div>
+
+        <div class="theme-picker" id="themePicker">
+          <button class="swatch" data-theme-choice="blue" title="Light Blue" aria-label="Light Blue"></button>
+          <button class="swatch" data-theme-choice="pink" title="Light Pink" aria-label="Light Pink"></button>
+          <button class="swatch" data-theme-choice="dark" title="Dark" aria-label="Dark"></button>
+        </div>
+
+        <div class="win-controls">
+          <button class="win-btn" id="winMinimize" title="Minimize" aria-label="Minimize">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" /></svg>
+          </button>
+          <button class="win-btn" id="winMaximize" title="Maximize" aria-label="Maximize">
+            <svg viewBox="0 0 12 12" aria-hidden="true">
+              <rect class="icon-max" x="2.5" y="2.5" width="7" height="7" rx="1" />
+              <g class="icon-restore">
+                <rect x="2" y="3.5" width="6" height="6" rx="1" />
+                <path d="M4 2.5h5v5" />
+              </g>
+            </svg>
+          </button>
+          <button class="win-btn danger" id="winClose" title="Close" aria-label="Close">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="body">
+        <aside class="sidebar">
+          <div class="gauges" id="gauges"></div>
+        </aside>
+
+        <section class="content">
+          <div class="content-head">
+            <h1 class="h-title">Processes</h1>
+            <span class="chip" id="countChip">0</span>
+            <div class="search">
+              <svg class="search-icon" viewBox="0 0 20 20" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5"></circle>
+                <line x1="12.6" y1="12.6" x2="16.2" y2="16.2"></line>
+              </svg>
+              <input
+                id="searchInput"
+                type="text"
+                spellcheck="false"
+                autocomplete="off"
+                placeholder="Search by name, PID, user or status"
+              />
+              <button class="search-clear" id="searchClear" title="Clear search" hidden></button>
+            </div>
+          </div>
+
+          <div class="table">
+            <div class="thead" id="thead"></div>
+            <div class="tbody-wrap" id="scrollArea">
+              <div class="virtual" id="virtual">
+                <div class="rows" id="rows"></div>
+              </div>
+            </div>
+            <div class="empty" id="emptyState" hidden>
+              <svg class="empty-icon" viewBox="0 0 48 48" aria-hidden="true">
+                <circle cx="24" cy="24" r="22" class="halo"></circle>
+                <circle cx="21" cy="21" r="8"></circle>
+                <line x1="27" y1="27" x2="34" y2="34"></line>
+              </svg>
+              <div class="empty-title">No matching processes</div>
+              <div class="empty-sub">Try a different name, PID, user or status.</div>
+            </div>
+          </div>
+
+          <div class="tfoot">
+            <span id="footSummary">0 processes</span>
+            <span class="foot-hint">Right-click a row for actions</span>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="menu" id="contextMenu" hidden></div>
+    <div class="tooltip" id="tooltip" hidden></div>
+    <div class="toast" id="toast" hidden></div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
