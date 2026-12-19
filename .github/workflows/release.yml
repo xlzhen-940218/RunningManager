@@ -1,7 +1,7 @@
 # Builds the Rust + Tauri RunningManager and publishes the installers as a
 # GitHub release:
-#   - Windows x64: NSIS installer and a portable zip
-#   - Linux x64: Debian package and AppImage
+#   - Windows x64 / arm64: NSIS installer and a portable zip
+#   - Linux x64 / arm64: Debian package and AppImage
 #
 # The release tag embeds the short commit SHA (v<version>-<sha>), so re-running
 # the workflow for a commit that already shipped becomes a no-op instead of
@@ -68,11 +68,25 @@ jobs:
           fi
 
   windows:
-    name: Windows x64
+    name: Windows ${{ matrix.arch }}
     needs: resolve
     if: needs.resolve.outputs.build == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 60
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            rust-target: x86_64-pc-windows-msvc
+            tauri-args: --bundles nsis
+            bundle-root: tauri/src-tauri/target/release
+          - arch: arm64
+            runner: windows-11-arm
+            rust-target: aarch64-pc-windows-msvc
+            tauri-args: --bundles nsis --target aarch64-pc-windows-msvc
+            bundle-root: tauri/src-tauri/target/aarch64-pc-windows-msvc/release
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,10 +98,13 @@ jobs:
           cache-dependency-path: tauri/package-lock.json
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-target }}
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: tauri/src-tauri -> target
+          key: ${{ matrix.arch }}
       - name: Install frontend dependencies
         working-directory: tauri
         run: npm ci
@@ -96,41 +113,52 @@ jobs:
         run: cargo test --locked
       - name: Build the NSIS installer
         working-directory: tauri
-        run: npm run build -- --bundles nsis
+        run: npm run build -- ${{ matrix.tauri-args }}
       - name: Collect artifacts
         shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+          BUNDLE_ROOT: ${{ matrix.bundle-root }}
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force dist | Out-Null
 
-          $bundle = 'tauri/src-tauri/target/release/bundle/nsis'
+          $bundle = Join-Path $env:BUNDLE_ROOT 'bundle/nsis'
           $installers = Get-ChildItem $bundle -Filter '*.exe'
           if (-not $installers) { throw 'No NSIS installer was produced' }
           $installers | ForEach-Object { Copy-Item $_.FullName dist/ }
 
           $portable = Join-Path $env:RUNNER_TEMP 'runningmanager-portable'
           New-Item -ItemType Directory -Force $portable | Out-Null
-          Copy-Item 'tauri/src-tauri/target/release/runningmanager.exe' (Join-Path $portable 'RunningManager.exe')
+          Copy-Item (Join-Path $env:BUNDLE_ROOT 'runningmanager.exe') (Join-Path $portable 'RunningManager.exe')
           Copy-Item README.md (Join-Path $portable 'README.md')
           Copy-Item README.zh-CN.md (Join-Path $portable 'README.zh-CN.md')
           Copy-Item LICENSE (Join-Path $portable 'LICENSE')
-          Compress-Archive -Path (Join-Path $portable '*') -DestinationPath 'dist/runningmanager_windows_x64.zip' -Force
+          Compress-Archive -Path (Join-Path $portable '*') -DestinationPath "dist/runningmanager_windows_${env:ARCH}.zip" -Force
 
           Get-ChildItem dist | Format-Table Name, Length
       - uses: actions/upload-artifact@v4
         with:
-          name: package-windows-x64
+          name: package-windows-${{ matrix.arch }}
           path: dist/*
           retention-days: 14
           if-no-files-found: error
           compression-level: 0
 
   linux:
-    name: Linux x64
+    name: Linux ${{ matrix.arch }}
     needs: resolve
     if: needs.resolve.outputs.build == 'true'
-    runs-on: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner: ubuntu-22.04-arm
     steps:
       - uses: actions/checkout@v4
         with:
@@ -146,6 +174,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: tauri/src-tauri -> target
+          key: ${{ matrix.arch }}
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
@@ -184,7 +213,7 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: package-linux-x64
+          name: package-linux-${{ matrix.arch }}
           path: dist/*
           retention-days: 14
           if-no-files-found: error
@@ -218,12 +247,12 @@ jobs:
 
           | Platform | Asset |
           | --- | --- |
-          | Windows x64 | NSIS installer (\`*-setup.exe\`) |
-          | Windows x64 (portable) | \`runningmanager_windows_x64.zip\` |
-          | Linux x64 (Debian / Ubuntu) | Debian package (\`*.deb\`) |
-          | Linux x64 | AppImage (\`*.AppImage\`) |
+          | Windows x64 / arm64 | NSIS installer (\`*-setup.exe\`) |
+          | Windows x64 / arm64 (portable) | \`runningmanager_windows_x64.zip\`, \`runningmanager_windows_arm64.zip\` |
+          | Linux x64 / arm64 (Debian / Ubuntu) | Debian package (\`*.deb\`) |
+          | Linux x64 / arm64 | AppImage (\`*.AppImage\`) |
 
-          The portable Windows archive contains \`RunningManager.exe\` and requires the
+          The portable Windows archives contain \`RunningManager.exe\` and require the
           WebView2 runtime (preinstalled on Windows 11). The Debian package installs
           the executable, desktop entry and icons; the AppImage is a single file.
           EOF

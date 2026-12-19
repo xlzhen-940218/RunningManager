@@ -32,7 +32,7 @@ npm run build
 Windows 产物为 `runningmanager.exe` 与 NSIS 安装程序，位于
 `tauri/src-tauri/target/release/`；Linux 产物为 `.deb` 与 AppImage，位于
 `tauri/src-tauri/target/release/bundle/`。GitHub Release 工作流会在每次推送到
-`main` 时构建并发布 Windows x64 与 Linux x64 安装包。
+`main` 时构建并发布 Windows 与 Linux 的 x64、arm64 安装包。
 
 ## 旧版 C++ / Dear ImGui 构建
 

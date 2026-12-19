@@ -140,12 +140,15 @@ GitHub Actions（`.github/workflows/release.yml`）在推送到 `main` 时：
 
 1. 从 `tauri.conf.json` 解析版本并校验 `package.json`、`Cargo.toml` 一致，生成
    `v<version>-<sha>` 标签；标签对应的 Release 已存在时跳过构建；
-2. 在 `windows-latest` 上运行 Rust 测试，构建 NSIS 安装程序与便携 zip；
-3. 在 `ubuntu-22.04` 上安装 Tauri 依赖，运行 Rust 测试，构建 `.deb` 与 AppImage，
-   并校验产物；
+2. 在 `windows-latest`（x64）与 `windows-11-arm`（arm64）上运行 Rust 测试，构建
+   NSIS 安装程序与便携 zip；
+3. 在 `ubuntu-22.04`（x64）与 `ubuntu-22.04-arm`（arm64）上安装 Tauri 依赖，运行
+   Rust 测试，构建 `.deb` 与 AppImage，并校验产物；
 4. 发布 GitHub Release 并上传上述全部产物。
 
-当前发布工作流覆盖 Windows x64 与 Linux x64；arm64 构建尚未纳入。
+当前发布工作流覆盖 Windows 与 Linux 的 x64、arm64。arm64 使用 GitHub 托管的
+ARM64 运行器原生构建（Windows arm64 仅提供 NSIS 安装程序与便携 zip，不构建 MSI），
+尚未在本地 ARM64 设备上单独验证。
 
 ## 许可证
 

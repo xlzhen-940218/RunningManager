@@ -33,7 +33,7 @@ npm run build
 On Windows this produces a `runningmanager.exe` and an NSIS installer under
 `tauri/src-tauri/target/release/`; on Linux it produces a `.deb` and an AppImage under
 `tauri/src-tauri/target/release/bundle/`. The GitHub release workflow builds and
-publishes the Windows x64 and Linux x64 packages on every push to `main`.
+publishes Windows and Linux packages for both x64 and arm64 on every push to `main`.
 
 ## Legacy C++ / Dear ImGui build
 
