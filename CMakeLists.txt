@@ -187,6 +187,14 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 
     target_compile_options(RunningManager PRIVATE -Wall -Wextra)
 
+    # Keep release binaries portable. Some toolchains or build environments
+    # default to a higher ISA level (e.g. -march=x86-64-v3), which makes glibc
+    # refuse to start the program on older CPUs with "CPU ISA level is lower
+    # than required". Pin the baseline x86-64 ISA explicitly.
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+        target_compile_options(RunningManager PRIVATE -march=x86-64)
+    endif()
+
     install(TARGETS RunningManager RUNTIME DESTINATION bin)
 else()
     if(CMAKE_HOST_SYSTEM_NAME MATCHES "^(MSYS|CYGWIN)")
