@@ -2,9 +2,43 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-A process manager / task manager built with Dear ImGui, supporting Windows and Linux (x86_64 / arm64).
+A process manager / task manager for Windows and Linux. The current implementation is the
+Rust + Tauri 2 rewrite in [`tauri/`](tauri/README.md); the original Dear ImGui (C++)
+implementation documented below is kept in the repository for reference.
 
 ![RunningManager UI](docs/screenshot.png)
+
+## Rust + Tauri (current)
+
+The [`tauri/`](tauri/README.md) desktop app shares one Rust backend and one native
+HTML/CSS/JS front end between Windows and Linux:
+
+- Live process list with icons, user, elevation, CPU, memory and status, sortable by
+  multiple columns (Shift + click), searchable by name/PID/user/path/status
+- Context menu actions: bring to front, open file location, kill process
+- Ring gauges for CPU, memory, disks and GPU; three themes; settings shared with the
+  legacy build in `~/.runningmanager/.env`
+- Virtual-scrolled process table whose visible rows are updated in place every second,
+  so polling does not interrupt hover, selection or the context menu
+
+Build (requires Rust stable, Node.js 20+ and the platform dependencies listed in
+[tauri/README.md](tauri/README.md)):
+
+```bash
+cd tauri
+npm ci
+npm run build
+```
+
+On Windows this produces a `runningmanager.exe` and an NSIS installer under
+`tauri/src-tauri/target/release/`; on Linux it produces a `.deb` and an AppImage under
+`tauri/src-tauri/target/release/bundle/`. The GitHub release workflow builds and
+publishes the Windows x64 and Linux x64 packages on every push to `main`.
+
+## Legacy C++ / Dear ImGui build
+
+The sections below describe the original C++ build (`src/`, `CMakeLists.txt`,
+`debian/`), which remains buildable.
 
 ## Features
 

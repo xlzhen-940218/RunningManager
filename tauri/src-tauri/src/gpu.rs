@@ -216,12 +216,12 @@ fn dxgi_adapter() -> Option<(String, u64)> {
                 continue;
             }
 
-            let name: String = desc
+            let length = desc
                 .Description
                 .iter()
                 .take_while(|unit| **unit != 0)
-                .map(|&unit| char::from_u32(unit as u32).unwrap_or_default())
-                .collect();
+                .count();
+            let name = String::from_utf16_lossy(&desc.Description[..length]);
             let name = name.trim().to_string();
             if !name.is_empty() {
                 return Some((name, desc.DedicatedVideoMemory as u64));

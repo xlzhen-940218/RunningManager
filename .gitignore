@@ -37,6 +37,7 @@
 imgui.ini
 /dist
 /tauri/node_modules
-/tauri/src-tauri/target/debug
+/tauri/src-tauri/target/
+/tauri/src-tauri/gen/
 /.qoder-input-images
 /.qoder-input-files

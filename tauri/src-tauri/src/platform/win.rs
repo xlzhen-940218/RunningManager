@@ -102,7 +102,7 @@ pub fn is_admin(pid: u32) -> bool {
 }
 
 unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> windows::Win32::Foundation::BOOL {
-    if !IsWindow(Some(hwnd)).as_bool() || !IsWindowVisible(hwnd).as_bool() {
+    if !is_app_window(hwnd) {
         return windows::Win32::Foundation::TRUE;
     }
 
@@ -112,21 +112,21 @@ unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> windows::Win3
         return windows::Win32::Foundation::TRUE;
     }
 
-    // Tool windows (tray helpers, IME candidates) are not "the" app window.
-    if (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as i64) & WS_EX_TOOLWINDOW != 0 {
-        return windows::Win32::Foundation::TRUE;
-    }
-
-    if GetWindowTextLengthW(hwnd) == 0 {
-        return windows::Win32::Foundation::TRUE;
-    }
-
     let state = &mut *(lparam.0 as *mut ScanState);
     state.visible.insert(pid);
     if IsHungAppWindow(hwnd).as_bool() {
         state.hung.insert(pid);
     }
     windows::Win32::Foundation::TRUE
+}
+
+/// Visible top-level windows with a title, excluding tool windows (tray
+/// helpers, IME candidates and similar) which are not "the" app window.
+unsafe fn is_app_window(hwnd: HWND) -> bool {
+    IsWindow(Some(hwnd)).as_bool()
+        && IsWindowVisible(hwnd).as_bool()
+        && GetWindowTextLengthW(hwnd) > 0
+        && ((GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as i64) & WS_EX_TOOLWINDOW) == 0
 }
 
 pub fn scan_windows() -> WindowInfo {
@@ -154,7 +154,7 @@ struct Finder {
 }
 
 unsafe extern "system" fn find_proc(hwnd: HWND, lparam: LPARAM) -> windows::Win32::Foundation::BOOL {
-    if !IsWindowVisible(hwnd).as_bool() || GetWindowTextLengthW(hwnd) == 0 {
+    if !is_app_window(hwnd) {
         return windows::Win32::Foundation::TRUE;
     }
 

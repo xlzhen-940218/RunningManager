@@ -1,22 +1,5 @@
 "use strict";
 
-function diag(message) {
-  let box = document.getElementById("diag");
-  if (!box) {
-    box = document.createElement("div");
-    box.id = "diag";
-    box.setAttribute(
-      "style",
-      "position:fixed;left:8px;bottom:8px;z-index:99;max-width:60%;padding:6px 10px;" +
-        "background:#b00020;color:#fff;font:12px/1.4 monospace;border-radius:6px;white-space:pre-wrap"
-    );
-    document.body.appendChild(box);
-  }
-  box.textContent = String(message);
-}
-
-window.addEventListener("error", (event) => diag(`ERROR ${event.message} @ ${event.filename}:${event.lineno}`));
-
 const { invoke } = window.__TAURI__.core;
 const { getCurrentWindow } = window.__TAURI__.window;
 const { listen } = window.__TAURI__.event;
@@ -30,7 +13,7 @@ const OVERSCAN = 20;
 const POLL_MS = 1000;
 const ICON_BATCH = 50;
 // The sidebar is fixed width; the value is still written to .env for compatibility.
-const SIDEBAR_WIDTH = 112;
+const DEFAULT_SIDEBAR_WIDTH = 112;
 
 // Column index matches the legacy .env RM_SORT_COLUMN values:
 // 0 NAME, 1 PID, 2 STATUS, 3 USER, 4 ADMIN, 5 CPU, 6 MEMORY.
@@ -60,11 +43,11 @@ const state = {
   selectedPid: null,
   sortSpecs: [],
   theme: "blue",
+  sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
   view: [],
   iconCache: new Map(), // exe path -> data URL | null
   pendingIcons: new Set(),
   inFlight: false,
-  lastRenderKey: "",
 };
 
 const dom = {
@@ -79,6 +62,7 @@ const dom = {
   footSummary: document.getElementById("footSummary"),
   searchInput: document.getElementById("searchInput"),
   searchClear: document.getElementById("searchClear"),
+  table: document.querySelector(".table"),
   sidebar: document.querySelector(".sidebar"),
   themePicker: document.getElementById("themePicker"),
   menu: document.getElementById("contextMenu"),
@@ -191,7 +175,9 @@ function matchesSearch(process, query) {
 /* -------------------------------------------------------------------- table */
 
 function secondaryColumnsVisible() {
-  const available = dom.scrollArea.clientWidth;
+  // While the empty state is shown the scroll area is hidden (width 0), so fall
+  // back to the table width minus the scrollbar gutter that would be reserved.
+  const available = dom.scrollArea.clientWidth || Math.max(0, dom.table.clientWidth - 10);
   const fixed = 56 + 124 + 76 + 56 + 64 + 80;
   return available >= fixed + 7 * 12 + 90;
 }
@@ -201,8 +187,17 @@ function activeColumns() {
   return COLUMNS.filter((column) => !column.secondary || showSecondary);
 }
 
-function renderHeader() {
+let headerKey = "";
+
+function renderHeader(force = false) {
   const columns = activeColumns();
+  const key =
+    columns.map((column) => column.index).join(",") +
+    "|" +
+    state.sortSpecs.map((spec) => `${spec.column}:${spec.direction}`).join(",");
+  if (!force && key === headerKey) return;
+  headerKey = key;
+
   dom.thead.style.setProperty("--cols", columns.map((column) => column.size).join(" "));
   dom.thead.replaceChildren(
     ...columns.map((column) => {
@@ -237,9 +232,8 @@ function onHeaderClick(column, shift) {
     state.sortSpecs = [{ column, direction: DEFAULT_DIRECTION[column] || "asc" }];
   }
 
-  state.lastRenderKey = "";
-  renderHeader();
-  renderRows();
+  renderHeader(true);
+  render();
   persistSort();
 }
 
@@ -276,11 +270,15 @@ function visibleSlice() {
   return { start, end };
 }
 
-function buildRow(process, columns) {
-  const row = el("div", "row");
-  if (process.pid === state.selectedPid) row.classList.add("selected");
+/// Rebuilds the cells of an existing row node, so the row element itself stays
+/// stable across 1s polls (keeps hover, click and double-click reliable).
+function fillRow(row, process, columns) {
+  row._process = process;
+  row.dataset.pid = String(process.pid);
+  row.classList.toggle("selected", process.pid === state.selectedPid);
   row.style.setProperty("--cols", columns.map((column) => column.size).join(" "));
 
+  const fragment = document.createDocumentFragment();
   for (const column of columns) {
     if (column.index === 0) {
       const cell = el("div", "cell name");
@@ -306,26 +304,24 @@ function buildRow(process, columns) {
         dot.title = "Has a window — double-click to bring it to front";
         cell.append(dot);
       }
-      row.append(cell);
+      fragment.append(cell);
       continue;
-
     }
 
     if (column.index === 2) {
       const cell = el("div", "cell center");
       const pill = el("span", "pill " + process.statusKind, process.status);
       cell.append(pill);
-      row.append(cell);
+      fragment.append(cell);
       continue;
     }
 
     if (column.index === 4) {
       const cell = el("div", "cell center" + (process.isAdmin ? " admin-yes" : " sec"));
       cell.textContent = process.isAdmin ? "Yes" : "No";
-      row.append(cell);
+      fragment.append(cell);
       continue;
     }
-
 
     if (column.index === 5) {
       const cell = el("div", "cell right");
@@ -338,7 +334,7 @@ function buildRow(process, columns) {
         if (value >= 60) cell.classList.add("cpu-high");
         else if (value >= 25) cell.classList.add("cpu-mid");
       }
-      row.append(cell);
+      fragment.append(cell);
       continue;
     }
 
@@ -349,18 +345,29 @@ function buildRow(process, columns) {
       const value = process[column.key];
       cell.textContent = value === undefined || value === null || value === "" ? "—" : String(value);
     }
-    row.append(cell);
+    fragment.append(cell);
   }
+  row.replaceChildren(fragment);
+}
 
+function createRow(process, columns) {
+  const row = el("div", "row");
+  fillRow(row, process, columns);
 
-  row.addEventListener("click", () => selectRow(process.pid, row));
+  row.addEventListener("click", () => {
+    const current = row._process;
+    if (current) selectRow(current.pid, row);
+  });
   row.addEventListener("dblclick", () => {
-    if (process.hasWindow) runCommand("bring_to_front", { pid: process.pid });
+    const current = row._process;
+    if (current && current.hasWindow) runCommand("bring_to_front", { pid: current.pid });
   });
   row.addEventListener("contextmenu", (event) => {
+    const current = row._process;
+    if (!current) return;
     event.preventDefault();
-    selectRow(process.pid, row);
-    openMenu(event.clientX, event.clientY, process);
+    selectRow(current.pid, row);
+    openMenu(event.clientX, event.clientY, current);
   });
 
   return row;
@@ -373,19 +380,34 @@ function selectRow(pid, row) {
   }
 }
 
+const renderedRows = { key: "", rows: [] };
 
 function renderRows() {
   const columns = activeColumns();
   const { start, end } = visibleSlice();
+  const slice = state.view.slice(start, end);
+  // Rows are only rebuilt when the visible PID sequence or the column set
+  // changes (sort, search, scroll, resize). A plain refresh updates them in place.
+  const key =
+    columns.map((column) => column.index).join(",") +
+    "|" +
+    slice.map((process) => process.pid).join(",");
 
-  const fragment = document.createDocumentFragment();
-  for (let i = start; i < end; i += 1) {
-    fragment.append(buildRow(state.view[i], columns));
+  if (key !== renderedRows.key || renderedRows.rows.length !== slice.length) {
+    const fragment = document.createDocumentFragment();
+    renderedRows.rows = slice.map((process) => {
+      const row = createRow(process, columns);
+      fragment.append(row);
+      return row;
+    });
+    dom.rows.replaceChildren(fragment);
+    renderedRows.key = key;
+  } else {
+    slice.forEach((process, index) => fillRow(renderedRows.rows[index], process, columns));
   }
 
   dom.rows.style.transform = `translateY(${start * ROW_H}px)`;
   dom.virtual.style.height = `${state.view.length * ROW_H}px`;
-  dom.rows.replaceChildren(fragment);
 
   const isEmpty = state.view.length === 0;
   dom.empty.hidden = !isEmpty;
@@ -536,6 +558,7 @@ function hideTooltip() {
 /* ------------------------------------------------------------- lazy icons */
 
 let iconTimer = null;
+let iconsFlushing = false;
 function requestIcon(path) {
   if (!path || state.iconCache.has(path) || state.pendingIcons.has(path)) return;
   state.pendingIcons.add(path);
@@ -544,16 +567,27 @@ function requestIcon(path) {
 }
 
 async function flushIcons() {
-  const batch = Array.from(state.pendingIcons).slice(0, ICON_BATCH);
-  state.pendingIcons.clear();
-  if (!batch.length) return;
-
-  await Promise.all(
-    batch.map(async (path) => {
-      const url = await invoke("get_process_icon", { path }).catch(() => null);
-      state.iconCache.set(path, url || null);
-    })
-  );
+  if (iconsFlushing) return;
+  iconsFlushing = true;
+  try {
+    while (state.pendingIcons.size) {
+      const batch = Array.from(state.pendingIcons).slice(0, ICON_BATCH);
+      await Promise.all(
+        batch.map(async (path) => {
+          let url = null;
+          try {
+            url = await invoke("get_process_icon", { path });
+          } catch (error) {
+            url = null;
+          }
+          state.iconCache.set(path, url || null);
+          state.pendingIcons.delete(path);
+        })
+      );
+    }
+  } finally {
+    iconsFlushing = false;
+  }
   renderRows();
 }
 
@@ -569,15 +603,12 @@ function render() {
   renderGauges();
   renderHeader();
 
-
-  const showSecondary = secondaryColumnsVisible();
   dom.countChip.textContent = String(state.view.length);
   dom.footSummary.textContent = query
     ? `${state.view.length} of ${all.length} processes`
     : `${state.view.length} processes`;
 
   renderRows();
-  void showSecondary;
 }
 
 async function poll() {
@@ -625,8 +656,8 @@ function openMenu(x, y, process) {
 
   dom.menu.hidden = false;
   const rect = dom.menu.getBoundingClientRect();
-  dom.menu.style.left = `${Math.min(x, window.innerWidth - rect.width - 8)}px`;
-  dom.menu.style.top = `${Math.min(y, window.innerHeight - rect.height - 8)}px`;
+  dom.menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))}px`;
+  dom.menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - rect.height - 8))}px`;
 }
 
 function closeMenu() {
@@ -640,8 +671,12 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeMenu();
 });
 window.addEventListener("blur", closeMenu);
-dom.scrollArea.addEventListener("scroll", () => renderRows());
+dom.scrollArea.addEventListener("scroll", () => {
+  closeMenu();
+  renderRows();
+});
 window.addEventListener("resize", () => {
+  closeMenu();
   render();
 });
 
@@ -673,6 +708,7 @@ function setTheme(theme, persist = true) {
     button.setAttribute("aria-pressed", String(current));
   }
   if (persist) saveSettings();
+  if (state.snapshot) render();
 }
 
 function openThemePicker() {
@@ -710,7 +746,9 @@ function currentSettings() {
   const primary = state.sortSpecs[0] || { column: 5, direction: "desc" };
   return {
     theme: state.theme,
-    sidebarWidth: SIDEBAR_WIDTH,
+    // The Tauri UI has a fixed compact sidebar, but it keeps the value written
+    // by the legacy build so switching between the two apps does not reset it.
+    sidebarWidth: state.sidebarWidth,
 
     sortColumn: primary.column,
     sortDescending: primary.direction === "desc",
@@ -761,7 +799,11 @@ function setupWindowControls() {
       .catch(() => {});
   });
 
-  listen("tauri://resize", syncMaximized).catch(() => {});
+  if (typeof appWindow.onResized === "function") {
+    appWindow.onResized(syncMaximized).catch(() => {});
+  } else {
+    listen("tauri://resize", syncMaximized).catch(() => {});
+  }
   syncMaximized();
 }
 
@@ -780,6 +822,7 @@ async function boot() {
 
   if (settings) {
     state.theme = settings.theme || "blue";
+    state.sidebarWidth = settings.sidebarWidth > 0 ? settings.sidebarWidth : DEFAULT_SIDEBAR_WIDTH;
     persistedSort = {
       column: settings.sortColumn ?? 5,
       direction: settings.sortDescending === false ? "asc" : "desc",
@@ -796,4 +839,3 @@ async function boot() {
 }
 
 boot();
-

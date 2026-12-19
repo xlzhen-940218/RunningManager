@@ -2,9 +2,41 @@
 
 [English](README.md) | **简体中文**
 
-一个使用 Dear ImGui 编写的进程管理器 / 任务管理器，支持 Windows 与 Linux（x86_64 / arm64）。
+一个支持 Windows 与 Linux 的进程管理器 / 任务管理器。当前实现是
+[`tauri/`](tauri/README.md) 下的 Rust + Tauri 2 重写版；下文介绍的旧版
+Dear ImGui (C++) 实现仍保留在仓库中。
 
 ![RunningManager 界面](docs/screenshot.png)
+
+## Rust + Tauri（当前版本）
+
+[`tauri/`](tauri/README.md) 桌面版在 Windows 与 Linux 之间共用同一套 Rust 后端和原生
+HTML/CSS/JS 前端：
+
+- 实时进程列表：图标、用户、管理员、CPU、内存、状态；支持多列排序
+  （Shift + 点击追加次级排序）与按名称 / PID / 用户 / 路径 / 状态搜索
+- 右键菜单：窗口置前、打开文件位置、结束进程
+- CPU、内存、磁盘、GPU 环形仪表；三套主题；设置与旧版共用
+  `~/.runningmanager/.env`
+- 虚拟滚动的进程表每秒原地更新可见行，轮询不会打断 hover、选中状态与右键菜单
+
+构建（需要 Rust stable、Node.js 20+，以及 [tauri/README.md](tauri/README.md)
+中列出的平台依赖）：
+
+```bash
+cd tauri
+npm ci
+npm run build
+```
+
+Windows 产物为 `runningmanager.exe` 与 NSIS 安装程序，位于
+`tauri/src-tauri/target/release/`；Linux 产物为 `.deb` 与 AppImage，位于
+`tauri/src-tauri/target/release/bundle/`。GitHub Release 工作流会在每次推送到
+`main` 时构建并发布 Windows x64 与 Linux x64 安装包。
+
+## 旧版 C++ / Dear ImGui 构建
+
+以下内容介绍原有的 C++ 实现（`src/`、`CMakeLists.txt`、`debian/`），它仍然可以正常构建。
 
 ## 功能
 

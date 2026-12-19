@@ -1,13 +1,12 @@
-# Builds RunningManager on every push and publishes the artifacts as a GitHub
-# release:
-#   - Windows x64 and arm64 (MinGW-w64 / llvm-mingw cross builds from Linux,
-#     no Visual Studio needed)
-#   - Debian/Ubuntu amd64 (.deb, SDL2 + OpenGL 3)
-#   - Debian/Ubuntu arm64 (.deb, built in an emulated Debian container)
+# Builds the Rust + Tauri RunningManager and publishes the installers as a
+# GitHub release:
+#   - Windows x64: NSIS installer and a portable zip
+#   - Linux x64: Debian package and AppImage
 #
 # The release tag embeds the short commit SHA (v<version>-<sha>), so re-running
 # the workflow for a commit that already shipped becomes a no-op instead of
-# failing or publishing twice.
+# failing or publishing twice. The version comes from tauri.conf.json and must
+# match package.json and Cargo.toml.
 name: Release
 
 on:
@@ -43,11 +42,16 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Single source of truth: debian/changelog ("runningmanager (1.1.0-1)").
-          version="$(sed -n '1s/^[^(]*(\([^)]*\)).*/\1/p' debian/changelog)"
-          version="${version%%-*}"
-          if [ -z "$version" ]; then
-            echo "Could not read the version from debian/changelog" >&2
+          version="$(node -p "require('./tauri/src-tauri/tauri.conf.json').version")"
+          if [ -z "$version" ] || [ "$version" = "undefined" ]; then
+            echo "Could not read the version from tauri/src-tauri/tauri.conf.json" >&2
+            exit 1
+          fi
+
+          package_version="$(node -p "require('./tauri/package.json').version")"
+          cargo_version="$(sed -n 's/^version = "\(.*\)"/\1/p' tauri/src-tauri/Cargo.toml | head -n 1)"
+          if [ "$version" != "$package_version" ] || [ "$version" != "$cargo_version" ]; then
+            echo "Version mismatch: tauri.conf.json=$version package.json=$package_version Cargo.toml=$cargo_version" >&2
             exit 1
           fi
 
@@ -64,149 +68,123 @@ jobs:
           fi
 
   windows:
-    name: Windows ${{ matrix.arch }}
+    name: Windows x64
     needs: resolve
     if: needs.resolve.outputs.build == 'true'
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            triple: x86_64-w64-mingw32
-            processor: x86_64
-          - arch: arm64
-            triple: aarch64-w64-mingw32
-            processor: aarch64
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install the MinGW-w64 cross toolchain
-        if: matrix.arch == 'x64'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tauri/package-lock.json
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tauri/src-tauri -> target
+      - name: Install frontend dependencies
+        working-directory: tauri
+        run: npm ci
+      - name: Test the Rust backend
+        working-directory: tauri/src-tauri
+        run: cargo test --locked
+      - name: Build the NSIS installer
+        working-directory: tauri
+        run: npm run build -- --bundles nsis
+      - name: Collect artifacts
+        shell: pwsh
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential cmake zip g++-mingw-w64-x86-64
-          ${{ matrix.triple }}-g++ --version
-      - name: Install llvm-mingw (arm64 Windows toolchain)
-        if: matrix.arch == 'arm64'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential cmake zip curl xz-utils
-          # Ubuntu has no aarch64 MinGW-w64 compiler, so fetch llvm-mingw.
-          url="$(gh api repos/mstorsjo/llvm-mingw/releases/latest \
-            --jq '.assets[].browser_download_url | select(test("ubuntu-[0-9.]+-x86_64\\.tar\\.xz$"))' \
-            | head -1)"
-          if [ -z "$url" ]; then
-            echo "Could not resolve the llvm-mingw release asset" >&2
-            exit 1
-          fi
-          echo "Downloading $url"
-          curl -fsSL "$url" -o "$RUNNER_TEMP/llvm-mingw.tar.xz"
-          mkdir -p "$RUNNER_TEMP/llvm-mingw"
-          tar -xJf "$RUNNER_TEMP/llvm-mingw.tar.xz" \
-            -C "$RUNNER_TEMP/llvm-mingw" --strip-components=1
-          echo "$RUNNER_TEMP/llvm-mingw/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/llvm-mingw/bin/${{ matrix.triple }}-g++" --version
-      - name: Configure
-        run: |
-          cmake -S . -B build-win \
-            -DCMAKE_SYSTEM_NAME=Windows \
-            -DCMAKE_SYSTEM_PROCESSOR=${{ matrix.processor }} \
-            -DCMAKE_C_COMPILER=${{ matrix.triple }}-gcc \
-            -DCMAKE_CXX_COMPILER=${{ matrix.triple }}-g++ \
-            -DCMAKE_RC_COMPILER=${{ matrix.triple }}-windres \
-            -DCMAKE_BUILD_TYPE=Release
-      - name: Build
-        run: cmake --build build-win --parallel
-      - name: Package
-        run: |
-          set -euo pipefail
-          test -f build-win/RunningManager.exe
-          ${{ matrix.triple }}-strip --strip-unneeded build-win/RunningManager.exe
-          file build-win/RunningManager.exe
-          mkdir -p package dist
-          cp build-win/RunningManager.exe package/
-          cp README.md README.zh-CN.md LICENSE package/
-          (cd package && zip -9 -r ../dist/runningmanager_windows_${{ matrix.arch }}.zip .)
-          unzip -l dist/runningmanager_windows_${{ matrix.arch }}.zip
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force dist | Out-Null
+
+          $bundle = 'tauri/src-tauri/target/release/bundle/nsis'
+          $installers = Get-ChildItem $bundle -Filter '*.exe'
+          if (-not $installers) { throw 'No NSIS installer was produced' }
+          $installers | ForEach-Object { Copy-Item $_.FullName dist/ }
+
+          $portable = Join-Path $env:RUNNER_TEMP 'runningmanager-portable'
+          New-Item -ItemType Directory -Force $portable | Out-Null
+          Copy-Item 'tauri/src-tauri/target/release/runningmanager.exe' (Join-Path $portable 'RunningManager.exe')
+          Copy-Item README.md (Join-Path $portable 'README.md')
+          Copy-Item README.zh-CN.md (Join-Path $portable 'README.zh-CN.md')
+          Copy-Item LICENSE (Join-Path $portable 'LICENSE')
+          Compress-Archive -Path (Join-Path $portable '*') -DestinationPath 'dist/runningmanager_windows_x64.zip' -Force
+
+          Get-ChildItem dist | Format-Table Name, Length
       - uses: actions/upload-artifact@v4
         with:
-          name: package-windows-${{ matrix.arch }}
+          name: package-windows-x64
           path: dist/*
           retention-days: 14
           if-no-files-found: error
           compression-level: 0
 
   linux:
-    name: Debian ${{ matrix.arch }}
+    name: Linux x64
     needs: resolve
     if: needs.resolve.outputs.build == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            platform: linux/amd64
-          - arch: arm64
-            platform: linux/arm64
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Set up QEMU (arm64 emulation)
-        if: matrix.arch == 'arm64'
-        uses: docker/setup-qemu-action@v3
-      - name: Build the amd64 package
-        if: matrix.arch == 'amd64'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tauri/package-lock.json
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tauri/src-tauri -> target
+      - name: Install Linux build dependencies
         run: |
-          set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake pkg-config dpkg-dev debhelper fakeroot \
-            git ca-certificates libsdl2-dev libgl1-mesa-dev libx11-dev
-          # Keep the release assets to one package per architecture.
-          export DEB_BUILD_OPTIONS=noautodbgsym
-          dpkg-buildpackage -b -us -uc
+            build-essential curl wget file patchelf libfuse2 \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev libssl-dev
+      - name: Install frontend dependencies
+        working-directory: tauri
+        run: npm ci
+      - name: Test the Rust backend
+        working-directory: tauri/src-tauri
+        run: cargo test --locked
+      - name: Build the Debian package and AppImage
+        working-directory: tauri
+        run: npm run build -- --bundles deb,appimage
+      - name: Verify and collect artifacts
+        run: |
+          set -euo pipefail
           mkdir -p dist
-          # dpkg-buildpackage writes the package next to the source tree.
-          cp ../runningmanager_*.deb dist/
-      - name: Build the arm64 package in a Debian container
-        if: matrix.arch == 'arm64'
-        run: |
-          set -euo pipefail
-          docker run --rm --platform linux/arm64 \
-            -v "$PWD:/src" -w /src \
-            -e DEB_BUILD_OPTIONS=noautodbgsym \
-            debian:trixie bash -c "
-              set -euo pipefail
-              apt-get update
-              apt-get install -y --no-install-recommends \
-                build-essential cmake pkg-config dpkg-dev debhelper fakeroot \
-                git ca-certificates libsdl2-dev libgl1-mesa-dev libx11-dev
-              dpkg-buildpackage -b -us -uc
-              mkdir -p /src/dist
-              cp /runningmanager_*.deb /src/dist/
-            "
-      - name: Verify the package
-        run: |
-          set -euo pipefail
+          cp tauri/src-tauri/target/release/bundle/deb/*.deb dist/
+          cp tauri/src-tauri/target/release/bundle/appimage/*.AppImage dist/
           ls -l dist
+
           for deb in dist/*.deb; do
             dpkg-deb -f "$deb" Package Version Architecture Depends
-            dpkg-deb --contents "$deb"
+            dpkg-deb --contents "$deb" | sed -n '1,40p'
+          done
+
+          # Make sure the AppImage is a valid type-2 bundle without needing FUSE.
+          for appimage in dist/*.AppImage; do
+            chmod +x "$appimage"
+            "$appimage" --appimage-extract >/dev/null
+            test -x squashfs-root/AppRun
+            rm -rf squashfs-root
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: package-linux-${{ matrix.arch }}
+          name: package-linux-x64
           path: dist/*
           retention-days: 14
           if-no-files-found: error
@@ -236,17 +214,18 @@ jobs:
           set -euo pipefail
           ls -l dist
           cat > "$RUNNER_TEMP/notes.md" <<EOF
-          RunningManager ${VERSION}, built from commit ${GITHUB_SHA:0:7}.
+          RunningManager ${VERSION}, built with Rust + Tauri from commit ${GITHUB_SHA:0:7}.
 
           | Platform | Asset |
           | --- | --- |
-          | Windows x64 | \`runningmanager_windows_x64.zip\` |
-          | Windows arm64 | \`runningmanager_windows_arm64.zip\` |
-          | Debian / Ubuntu amd64 | \`runningmanager_*_amd64.deb\` |
-          | Debian / Ubuntu arm64 | \`runningmanager_*_arm64.deb\` |
+          | Windows x64 | NSIS installer (\`*-setup.exe\`) |
+          | Windows x64 (portable) | \`runningmanager_windows_x64.zip\` |
+          | Linux x64 (Debian / Ubuntu) | Debian package (\`*.deb\`) |
+          | Linux x64 | AppImage (\`*.AppImage\`) |
 
-          The Windows archives contain \`RunningManager.exe\`; the Debian packages
-          install \`/usr/bin/runningmanager\`.
+          The portable Windows archive contains \`RunningManager.exe\` and requires the
+          WebView2 runtime (preinstalled on Windows 11). The Debian package installs
+          the executable, desktop entry and icons; the AppImage is a single file.
           EOF
           gh release create "$TAG" dist/* \
             --target "$GITHUB_SHA" \

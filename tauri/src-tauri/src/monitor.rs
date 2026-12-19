@@ -44,6 +44,14 @@ impl Monitor {
         self.system
             .refresh_processes(ProcessesToUpdate::All, true);
         self.system.refresh_cpu_usage();
+        // The prewarm already produced real CPU deltas for these processes, so
+        // the very first snapshot returned to the UI can mark them as valid.
+        self.previous_pids = self
+            .system
+            .processes()
+            .keys()
+            .map(|pid| pid.as_u32())
+            .collect();
     }
 
     pub fn kill(&mut self, pid: u32) -> Result<(), String> {
@@ -196,7 +204,9 @@ fn username_of(process: &Process, uid_names: &HashMap<Uid, String>) -> String {
     if let Some(name) = uid_names.get(uid) {
         return name.clone();
     }
-    format!("{uid:?}")
+    // Linux: decimal UID. Windows: the SID string (sysinfo's `Sid` implements
+    // `Display`), never a number.
+    format!("{}", &**uid)
 }
 
 fn status_of(process: &Process, not_responding: bool) -> (String, String) {
