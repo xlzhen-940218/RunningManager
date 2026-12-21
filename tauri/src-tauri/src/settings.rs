@@ -18,7 +18,8 @@ impl Default for Settings {
         Settings {
             theme: "blue".to_string(),
             sidebar_width: 112.0,
-            sort_column: 5,
+            // New column layout: 6 = CPU (the default descending sort).
+            sort_column: 6,
             sort_descending: true,
         }
     }
@@ -50,8 +51,25 @@ pub fn load() -> Settings {
     }
 }
 
+/// Maps the legacy 7-column index (`NAME..MEMORY`) to the current 8-column
+/// layout (`NAME, EXECUTE, PID, STATUS, USER, ADMIN, CPU, MEMORY`).
+fn legacy_column_to_current(column: i32) -> i32 {
+    match column {
+        0 => 0, // NAME
+        1 => 2, // PID
+        2 => 3, // STATUS
+        3 => 4, // USER
+        4 => 5, // ADMIN
+        5 => 6, // CPU
+        6 => 7, // MEMORY
+        _ => 6,
+    }
+}
+
 fn parse_settings(content: &str) -> Settings {
     let mut settings = Settings::default();
+    let mut raw_sort_column: Option<i32> = None;
+    let mut sort_format = 1;
 
     for line in content.lines() {
         let line = trim(line);
@@ -79,8 +97,15 @@ fn parse_settings(content: &str) -> Settings {
             }
             "RM_SORT_COLUMN" => {
                 if let Ok(column) = value.parse::<i32>() {
-                    if (0..7).contains(&column) {
-                        settings.sort_column = column;
+                    if (0..8).contains(&column) {
+                        raw_sort_column = Some(column);
+                    }
+                }
+            }
+            "RM_SORT_FORMAT" => {
+                if let Ok(format) = value.parse::<i32>() {
+                    if format >= 1 {
+                        sort_format = format;
                     }
                 }
             }
@@ -91,6 +116,14 @@ fn parse_settings(content: &str) -> Settings {
         }
     }
 
+    if let Some(column) = raw_sort_column {
+        settings.sort_column = if sort_format >= 2 {
+            column
+        } else {
+            legacy_column_to_current(column)
+        };
+    }
+
     settings
 }
 
@@ -99,6 +132,7 @@ fn serialize_settings(settings: &Settings) -> String {
         "# RunningManager settings (generated automatically)\n\
          RM_THEME={}\n\
          RM_SIDEBAR_WIDTH={:.1}\n\
+         RM_SORT_FORMAT=2\n\
          RM_SORT_COLUMN={}\n\
          RM_SORT_DIRECTION={}\n",
         settings.theme,
@@ -131,7 +165,7 @@ mod tests {
         let settings = Settings::default();
         assert_eq!(settings.theme, "blue");
         assert_eq!(settings.sidebar_width, 112.0);
-        assert_eq!(settings.sort_column, 5);
+        assert_eq!(settings.sort_column, 6);
         assert!(settings.sort_descending);
     }
 
@@ -146,7 +180,8 @@ mod tests {
         );
         assert_eq!(settings.theme, "dark");
         assert_eq!(settings.sidebar_width, 250.0);
-        assert_eq!(settings.sort_column, 6);
+        // Legacy column 6 (MEMORY) becomes column 7 in the new layout.
+        assert_eq!(settings.sort_column, 7);
         assert!(!settings.sort_descending);
     }
 
@@ -161,7 +196,16 @@ mod tests {
         );
         assert_eq!(settings.theme, "blue");
         assert_eq!(settings.sidebar_width, 112.0);
-        assert_eq!(settings.sort_column, 5);
+        assert_eq!(settings.sort_column, 6);
+        assert!(!settings.sort_descending);
+    }
+
+    #[test]
+    fn reads_current_sort_format_without_remapping() {
+        let settings = parse_settings(
+            "RM_SORT_FORMAT=2\nRM_SORT_COLUMN=1\nRM_SORT_DIRECTION=asc\n",
+        );
+        assert_eq!(settings.sort_column, 1);
         assert!(!settings.sort_descending);
     }
 

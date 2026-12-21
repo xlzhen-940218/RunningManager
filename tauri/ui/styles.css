@@ -642,6 +642,11 @@ html[data-theme="dark"] .swatch[data-theme-choice="dark"]::after {
   min-width: 0;
 }
 
+.cell.exec {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
 .picon {
   width: 20px;
   height: 20px;

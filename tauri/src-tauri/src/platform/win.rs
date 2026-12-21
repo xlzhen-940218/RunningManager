@@ -1,8 +1,9 @@
 //! Windows implementation: window scanning, elevation checks and icon extraction.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{c_void, OsStr};
 use std::iter;
+use std::slice;
 use std::os::windows::ffi::OsStrExt;
 use std::ptr;
 
@@ -145,6 +146,7 @@ pub fn scan_windows() -> WindowInfo {
     WindowInfo {
         visible_pids: state.visible,
         hung_pids: state.hung,
+        wm_classes: HashMap::new(),
     }
 }
 
@@ -293,4 +295,119 @@ pub fn extract_icon(path: &str) -> Option<Vec<u8>> {
             Some(rgba)
         }
     }
+}
+
+#[derive(Default)]
+pub struct SoftwareNames {
+    cache: HashMap<String, String>,
+}
+
+impl SoftwareNames {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn refresh(&mut self) {}
+
+    pub fn resolve(&mut self, full_path: &str, exe_name: &str, _wm_class: Option<&str>) -> String {
+        if full_path.is_empty() {
+            return exe_name.to_string();
+        }
+        if let Some(name) = self.cache.get(full_path) {
+            return name.clone();
+        }
+        let name = version_software_name(full_path).unwrap_or_else(|| exe_name.to_string());
+        self.cache.insert(full_path.to_string(), name.clone());
+        name
+    }
+}
+
+#[link(name = "version")]
+unsafe extern "system" {
+    fn GetFileVersionInfoSizeW(lptstr_filename: *const u16, lpdw_handle: *mut u32) -> u32;
+    fn GetFileVersionInfoW(
+        lptstr_filename: *const u16,
+        dw_handle: u32,
+        dw_len: u32,
+        lp_data: *mut c_void,
+    ) -> i32;
+    fn VerQueryValueW(
+        p_block: *const c_void,
+        lp_sub_block: *const u16,
+        lplp_buffer: *mut *mut c_void,
+        pu_len: *mut u32,
+    ) -> i32;
+}
+
+fn query_version_value(buffer: &[u8], sub_block: &str) -> Option<(*mut c_void, u32)> {
+    let wide_key = wide(sub_block);
+    let mut pointer: *mut c_void = ptr::null_mut();
+    let mut length = 0u32;
+    let ok = unsafe {
+        VerQueryValueW(
+            buffer.as_ptr() as *const c_void,
+            wide_key.as_ptr(),
+            &mut pointer,
+            &mut length,
+        )
+    };
+    if ok == 0 || pointer.is_null() || length == 0 {
+        None
+    } else {
+        Some((pointer, length))
+    }
+}
+
+fn query_version_string(buffer: &[u8], sub_block: &str) -> Option<String> {
+    let (pointer, length) = query_version_value(buffer, sub_block)?;
+    let units = unsafe { slice::from_raw_parts(pointer as *const u16, length as usize) };
+    let end = units.iter().position(|&unit| unit == 0).unwrap_or(units.len());
+    let text = String::from_utf16_lossy(&units[..end]).trim().to_string();
+    (!text.is_empty()).then_some(text)
+}
+
+fn version_software_name(path: &str) -> Option<String> {
+    let wide_path = wide(path);
+    let size = unsafe {
+        let mut handle = 0u32;
+        GetFileVersionInfoSizeW(wide_path.as_ptr(), &mut handle)
+    };
+    if size == 0 {
+        return None;
+    }
+
+    let mut buffer = vec![0u8; size as usize];
+    let loaded = unsafe {
+        GetFileVersionInfoW(
+            wide_path.as_ptr(),
+            0,
+            size,
+            buffer.as_mut_ptr() as *mut c_void,
+        )
+    };
+    if loaded == 0 {
+        return None;
+    }
+
+    let (translation, translation_len) =
+        query_version_value(&buffer, "\\VarFileInfo\\Translation")?;
+    let pair_count = translation_len as usize / 4;
+    let pairs = unsafe { slice::from_raw_parts(translation as *const u16, pair_count * 2) };
+    let languages: Vec<(u16, u16)> = pairs
+        .chunks_exact(2)
+        .map(|pair| (pair[0], pair[1]))
+        .collect();
+
+    for key in ["ProductName", "FileDescription"] {
+        for (language, codepage) in &languages {
+            let sub_block = format!(
+                "\\StringFileInfo\\{:04x}{:04x}\\{}",
+                language, codepage, key
+            );
+            if let Some(name) = query_version_string(&buffer, &sub_block) {
+                return Some(name);
+            }
+        }
+    }
+    None
 }

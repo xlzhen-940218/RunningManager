@@ -2,7 +2,7 @@
 //! hung-window detection, elevation checks, "bring to front", "open file
 //! location" and executable icon extraction.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use sysinfo::Process;
 
 #[cfg(windows)]
@@ -18,6 +18,8 @@ pub struct WindowInfo {
     pub visible_pids: HashSet<u32>,
     /// Processes with a window that stopped responding (Windows only).
     pub hung_pids: HashSet<u32>,
+    /// X11 `WM_CLASS` per PID (Linux only), used to look up `.desktop` names.
+    pub wm_classes: HashMap<u32, String>,
 }
 
 /// Windows: allow reading system process details while running unelevated.
@@ -88,6 +90,41 @@ pub fn open_file_location(path: &str) -> Result<(), String> {
     #[cfg(not(any(windows, target_os = "linux")))]
     {
         Err("unsupported platform".to_string())
+    }
+}
+
+#[cfg(windows)]
+pub use win::SoftwareNames;
+#[cfg(target_os = "linux")]
+pub use linux::SoftwareNames;
+
+/// Resolves friendly software names from executable metadata (Windows) or
+/// `.desktop` entries (Linux). The cache is owned by the monitor.
+pub fn software_name_index() -> SoftwareNames {
+    #[cfg(windows)]
+    {
+        win::SoftwareNames::new()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        linux::SoftwareNames::load()
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        SoftwareNames::default()
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+#[derive(Default)]
+pub struct SoftwareNames;
+
+#[cfg(not(any(windows, target_os = "linux")))]
+impl SoftwareNames {
+    pub fn refresh(&mut self) {}
+
+    pub fn resolve(&mut self, _full_path: &str, exe_name: &str, _wm_class: Option<&str>) -> String {
+        exe_name.to_string()
     }
 }
 

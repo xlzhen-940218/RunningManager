@@ -17,6 +17,7 @@ pub struct Monitor {
     uid_names: HashMap<Uid, String>,
     samples: u32,
     previous_pids: HashSet<u32>,
+    software_names: platform::SoftwareNames,
 }
 
 impl Monitor {
@@ -33,6 +34,7 @@ impl Monitor {
             uid_names,
             samples: 0,
             previous_pids: HashSet::new(),
+            software_names: platform::software_name_index(),
         }
     }
 
@@ -81,6 +83,9 @@ impl Monitor {
             self.users.refresh();
             self.uid_names = build_uid_names(&self.users);
         }
+        if self.samples % 120 == 0 {
+            self.software_names.refresh();
+        }
 
         let windows = platform::scan_windows();
         let mut pids = HashSet::with_capacity(self.system.processes().len());
@@ -103,12 +108,15 @@ impl Monitor {
             }
 
             let name = process_name(process, &full_path, pid);
+            let wm_class = windows.wm_classes.get(&pid).map(String::as_str);
+            let software_name = self.software_names.resolve(&full_path, &name, wm_class);
             let cpu_usage = process.cpu_usage();
             let not_responding = windows.hung_pids.contains(&pid);
             let (status, status_kind) = status_of(process, not_responding);
 
             processes.push(ProcessInfo {
                 pid,
+                software_name,
                 name,
                 username: username_of(process, &self.uid_names),
                 full_path,

@@ -15,16 +15,17 @@ const ICON_BATCH = 50;
 // The sidebar is fixed width; the value is still written to .env for compatibility.
 const DEFAULT_SIDEBAR_WIDTH = 112;
 
-// Column index matches the legacy .env RM_SORT_COLUMN values:
-// 0 NAME, 1 PID, 2 STATUS, 3 USER, 4 ADMIN, 5 CPU, 6 MEMORY.
+// Current .env RM_SORT_COLUMN (format 2) column indices:
+// 0 NAME, 1 EXECUTE, 2 PID, 3 STATUS, 4 USER, 5 ADMIN, 6 CPU, 7 MEMORY.
 const COLUMNS = [
-  { index: 0, key: "name", label: "NAME", size: "minmax(90px, 1fr)", align: "name" },
-  { index: 1, key: "pid", label: "PID", size: "56px", align: "right", tone: "dim" },
-  { index: 2, key: "status", label: "STATUS", size: "124px", align: "center" },
-  { index: 3, key: "username", label: "USER", size: "76px", align: "center", tone: "sec", secondary: true },
-  { index: 4, key: "isAdmin", label: "ADMIN", size: "56px", align: "center", secondary: true },
-  { index: 5, key: "cpuUsage", label: "CPU", size: "64px", align: "right" },
-  { index: 6, key: "memoryBytes", label: "MEMORY", size: "80px", align: "right", tone: "sec" },
+  { index: 0, key: "softwareName", label: "NAME", size: "minmax(120px, 1.5fr)", align: "name" },
+  { index: 1, key: "name", label: "EXECUTE", size: "minmax(100px, 1fr)", align: "exec" },
+  { index: 2, key: "pid", label: "PID", size: "56px", align: "right", tone: "dim" },
+  { index: 3, key: "status", label: "STATUS", size: "124px", align: "center" },
+  { index: 4, key: "username", label: "USER", size: "76px", align: "center", tone: "sec", secondary: true },
+  { index: 5, key: "isAdmin", label: "ADMIN", size: "56px", align: "center", secondary: true },
+  { index: 6, key: "cpuUsage", label: "CPU", size: "64px", align: "right" },
+  { index: 7, key: "memoryBytes", label: "MEMORY", size: "80px", align: "right", tone: "sec" },
 ];
 
 
@@ -113,23 +114,25 @@ function runCommand(command, args) {
 
 /* ------------------------------------------------------------------ sorting */
 
-const DEFAULT_DIRECTION = { 1: "desc", 5: "desc", 6: "desc" };
+const DEFAULT_DIRECTION = { 2: "desc", 6: "desc", 7: "desc" };
 
 function compareColumn(column, a, b) {
   switch (column) {
     case 0:
-      return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+      return (a.softwareName || a.name).localeCompare(b.softwareName || b.name, undefined, { numeric: true, sensitivity: "base" });
     case 1:
-      return a.pid - b.pid;
+      return (a.name || "").localeCompare(b.name || "", undefined, { numeric: true, sensitivity: "base" });
     case 2:
-      return a.status.localeCompare(b.status);
+      return a.pid - b.pid;
     case 3:
-      return (a.username || "").localeCompare(b.username || "");
+      return a.status.localeCompare(b.status);
     case 4:
-      return Number(a.isAdmin) - Number(b.isAdmin);
+      return (a.username || "").localeCompare(b.username || "");
     case 5:
-      return a.cpuUsage - b.cpuUsage;
+      return Number(a.isAdmin) - Number(b.isAdmin);
     case 6:
+      return a.cpuUsage - b.cpuUsage;
+    case 7:
       return a.memoryBytes - b.memoryBytes;
     default:
       return 0;
@@ -148,7 +151,7 @@ function sortProcesses(list) {
 }
 
 function applyDefaultSort() {
-  const column = COLUMNS.find((entry) => entry.index === persistedSort.column) || COLUMNS[5];
+  const column = COLUMNS.find((entry) => entry.index === persistedSort.column) || COLUMNS[6];
   state.sortSpecs = [
     { column: column.index, direction: persistedSort.direction },
   ];
@@ -159,6 +162,7 @@ function applyDefaultSort() {
 function matchesSearch(process, query) {
   if (!query) return true;
   const haystack = [
+    process.softwareName,
     process.name,
     process.username,
     process.fullPath,
@@ -179,7 +183,7 @@ function secondaryColumnsVisible() {
   // back to the table width minus the scrollbar gutter that would be reserved.
   const available = dom.scrollArea.clientWidth || Math.max(0, dom.table.clientWidth - 10);
   const fixed = 56 + 124 + 76 + 56 + 64 + 80;
-  return available >= fixed + 7 * 12 + 90;
+  return available >= fixed + 8 * 12 + 220;
 }
 
 function activeColumns() {
@@ -241,8 +245,9 @@ function onHeaderClick(column, shift) {
 
 function badgeStyle(process) {
   let hash = 2166136261;
-  for (let i = 0; i < process.name.length; i += 1) {
-    hash ^= process.name.charCodeAt(i);
+  const label = process.softwareName || process.name;
+  for (let i = 0; i < label.length; i += 1) {
+    hash ^= label.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
   hash ^= process.pid;
@@ -289,16 +294,16 @@ function fillRow(row, process, columns) {
         image.alt = "";
         cell.append(image);
       } else if (icon === undefined) {
-        const badge = el("div", "pbadge", badgeChar(process.name));
+        const badge = el("div", "pbadge", badgeChar(process.softwareName || process.name));
         badge.setAttribute("style", badgeStyle(process));
         cell.append(badge);
         requestIcon(process.fullPath);
       } else {
-        const badge = el("div", "pbadge", badgeChar(process.name));
+        const badge = el("div", "pbadge", badgeChar(process.softwareName || process.name));
         badge.setAttribute("style", badgeStyle(process));
         cell.append(badge);
       }
-      cell.append(el("span", "pname", process.name));
+      cell.append(el("span", "pname", process.softwareName || process.name));
       if (process.hasWindow) {
         const dot = el("span", "dot");
         dot.title = "Has a window — double-click to bring it to front";
@@ -308,7 +313,7 @@ function fillRow(row, process, columns) {
       continue;
     }
 
-    if (column.index === 2) {
+    if (column.index === 3) {
       const cell = el("div", "cell center");
       const pill = el("span", "pill " + process.statusKind, process.status);
       cell.append(pill);
@@ -316,14 +321,14 @@ function fillRow(row, process, columns) {
       continue;
     }
 
-    if (column.index === 4) {
+    if (column.index === 5) {
       const cell = el("div", "cell center" + (process.isAdmin ? " admin-yes" : " sec"));
       cell.textContent = process.isAdmin ? "Yes" : "No";
       fragment.append(cell);
       continue;
     }
 
-    if (column.index === 5) {
+    if (column.index === 6) {
       const cell = el("div", "cell right");
       if (!process.cpuValid) {
         cell.classList.add("dim");
@@ -339,7 +344,7 @@ function fillRow(row, process, columns) {
     }
 
     const cell = el("div", `cell ${column.align}` + (column.tone ? " " + column.tone : ""));
-    if (column.index === 6) {
+    if (column.index === 7) {
       cell.textContent = formatBytes(process.memoryBytes);
     } else {
       const value = process[column.key];
@@ -740,10 +745,10 @@ document.addEventListener("mousedown", (event) => {
 
 /* ---------------------------------------------------------------- settings */
 
-let persistedSort = { column: 5, direction: "desc" };
+let persistedSort = { column: 6, direction: "desc" };
 
 function currentSettings() {
-  const primary = state.sortSpecs[0] || { column: 5, direction: "desc" };
+  const primary = state.sortSpecs[0] || { column: 6, direction: "desc" };
   return {
     theme: state.theme,
     // The Tauri UI has a fixed compact sidebar, but it keeps the value written
@@ -824,7 +829,7 @@ async function boot() {
     state.theme = settings.theme || "blue";
     state.sidebarWidth = settings.sidebarWidth > 0 ? settings.sidebarWidth : DEFAULT_SIDEBAR_WIDTH;
     persistedSort = {
-      column: settings.sortColumn ?? 5,
+      column: settings.sortColumn ?? 6,
       direction: settings.sortDescending === false ? "asc" : "desc",
     };
   }

@@ -37,6 +37,9 @@ pub struct DiskInfo {
 #[serde(rename_all = "camelCase")]
 pub struct ProcessInfo {
     pub pid: u32,
+    /// Friendly software/application name shown in the NAME column.
+    pub software_name: String,
+    /// Executable file name shown in the EXECUTE column.
     pub name: String,
     pub username: String,
     pub full_path: String,
