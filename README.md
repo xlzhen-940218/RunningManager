@@ -20,6 +20,14 @@ HTML/CSS/JS front end between Windows and Linux:
   legacy build in `~/.runningmanager/.env`
 - Virtual-scrolled process table whose visible rows are updated in place every second,
   so polling does not interrupt hover, selection or the context menu
+- On startup the window is centred on the secondary display (on the primary one when only a
+  single display is attached) and is kept always on top
+
+## Themes
+
+| Light Blue | Light Pink | Dark |
+| --- | --- | --- |
+| <img src="docs/theme-light-blue.png" width="330" alt="Light Blue theme"> | <img src="docs/theme-light-pink.png" width="330" alt="Light Pink theme"> | <img src="docs/theme-dark.png" width="330" alt="Dark theme"> |
 
 Build (requires Rust stable, Node.js 20+ and the platform dependencies listed in
 [tauri/README.md](tauri/README.md)):
@@ -57,12 +65,6 @@ The sections below describe the original C++ build (`src/`, `CMakeLists.txt`,
 
 > Built, run, and interactively tested on Debian GNU/Linux 13 (trixie) aarch64;
 > the Windows code has been verified with a MinGW-w64 x86_64 cross-compile.
-
-## Themes
-
-| Light Blue | Light Pink | Dark |
-| --- | --- | --- |
-| <img src="docs/theme-light-blue.png" width="330" alt="Light Blue theme"> | <img src="docs/theme-light-pink.png" width="330" alt="Light Pink theme"> | <img src="docs/theme-dark.png" width="330" alt="Dark theme"> |
 
 ## Linux Build (Debian / Ubuntu)
 

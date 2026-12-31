@@ -19,6 +19,13 @@ HTML/CSS/JS 前端：
 - CPU、内存、磁盘、GPU 环形仪表；三套主题；设置与旧版共用
   `~/.runningmanager/.env`
 - 虚拟滚动的进程表每秒原地更新可见行，轮询不会打断 hover、选中状态与右键菜单
+- 启动时窗口居中放到第二块显示器（只有一块显示器时居中放到主屏），并始终保持置顶
+
+## 主题
+
+| 浅蓝 | 浅粉 | 深色 |
+| --- | --- | --- |
+| <img src="docs/theme-light-blue.png" width="330" alt="浅蓝主题"> | <img src="docs/theme-light-pink.png" width="330" alt="浅粉主题"> | <img src="docs/theme-dark.png" width="330" alt="深色主题"> |
 
 构建（需要 Rust stable、Node.js 20+，以及 [tauri/README.md](tauri/README.md)
 中列出的平台依赖）：
@@ -55,12 +62,6 @@ Windows 产物为 `runningmanager.exe` 与 NSIS 安装程序，位于
 
 > 已在 Debian GNU/Linux 13 (trixie) aarch64 上完成构建、运行与交互验证；
 > Windows 代码已使用 MinGW-w64 x86_64 交叉编译验证。
-
-## 主题
-
-| 浅蓝 | 浅粉 | 深色 |
-| --- | --- | --- |
-| <img src="docs/theme-light-blue.png" width="330" alt="浅蓝主题"> | <img src="docs/theme-light-pink.png" width="330" alt="浅粉主题"> | <img src="docs/theme-dark.png" width="330" alt="深色主题"> |
 
 ## Linux 构建（Debian / Ubuntu）
 

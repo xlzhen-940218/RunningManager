@@ -4,11 +4,12 @@ mod monitor;
 mod platform;
 mod settings;
 mod state;
+mod window;
 
 use std::io::Cursor;
 
 use base64::Engine;
-use tauri::State;
+use tauri::{Manager, State};
 
 use model::Snapshot;
 use settings::Settings;
@@ -129,6 +130,17 @@ pub fn run() {
             get_settings,
             save_settings
         ])
+        .setup(|app| {
+            // The window is created hidden (see tauri.conf.json) so it can be
+            // moved onto the secondary display and marked as always on top
+            // before it becomes visible on the primary display first.
+            if let Some(main_window) = app.get_webview_window("main") {
+                window::apply_startup_placement(&main_window);
+                let _ = main_window.show();
+                let _ = main_window.set_focus();
+            }
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("error while running RunningManager");
 }

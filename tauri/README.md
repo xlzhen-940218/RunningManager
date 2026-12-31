@@ -16,6 +16,8 @@
 - 系统概览环形仪表：CPU、内存、各磁盘、GPU（名称、显存、占用；不可用时如实显示 N/A）。
   环内显示标题与百分比，设备名称、内存/磁盘用量等详细信息在悬停提示中
 - 浅蓝 / 浅粉 / 深色三套主题；紧凑侧栏（112px），自定义标题栏带最小化 / 最大化 / 关闭按钮
+- 启动时窗口居中放到第二块显示器（只有一块显示器时居中放到主屏），并始终保持置顶
+  （与旧版 C++ 实现一致，见 `src/main.cpp` 与 `src/main_linux.cpp`）
 - 设置写入 `~/.runningmanager/.env`，与 C++ 版共用同一份配置文件
 - 万级进程列表下保持流畅：虚拟滚动 + 行节点复用（每秒刷新只更新可见行内容，不重建行元素，
   因此 hover、点击、双击和右键菜单不会被轮询打断）
@@ -74,6 +76,7 @@ src-tauri/
     gpu.rs          GPU 名称、显存与占用（独立线程，不阻塞快照）
     settings.rs     ~/.runningmanager/.env 读写
     platform/       窗口探测、置前、打开文件位置、图标、管理员判定
+    window.rs       启动时的窗口放置（副屏居中）与置顶
   tauri.conf.json
 ui/
   index.html        界面结构
@@ -104,6 +107,8 @@ ui/
 | 进程图标 | Shell 图标提取 | 彩色首字母徽标 |
 | 管理员 | 令牌提升状态 | 有效 UID 为 0 |
 | 窗口置前 | `SetForegroundWindow` | EWMH `_NET_ACTIVE_WINDOW`，回退 `xdotool` |
+| 启动位置 | 副屏居中，单屏时主屏居中 | 同左（由 X11 / Wayland 合成器决定） |
+| 窗口置顶 | `WS_EX_TOPMOST` | EWMH `_NET_WM_STATE_ABOVE` |
 | 打开文件位置 | `explorer /select,` | `xdg-open` 打开所在目录 |
 | 未响应检测 | `IsHungAppWindow` | 不支持（内核线程已过滤） |
 
